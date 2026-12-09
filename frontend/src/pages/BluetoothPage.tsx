@@ -27,6 +27,7 @@ export function BluetoothPage() {
   const [itemName, setItemName] = useState('')
   const [simulated, setSimulated] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
 
   const webBleSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator
 
@@ -46,6 +47,7 @@ export function BluetoothPage() {
 
   const registerDevice = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError('')
     setSaving(true)
     try {
       await api.post('/api/bluetooth/devices', {
@@ -60,7 +62,9 @@ export function BluetoothPage() {
       setItemName('')
       load()
     } catch (err: unknown) {
-      showToast((err as Error).message || 'Could not register tracker', 'error')
+      const msg = (err as Error).message || 'Could not register tracker'
+      setFormError(msg)
+      showToast(msg, 'error')
     } finally {
       setSaving(false)
     }
@@ -118,6 +122,11 @@ export function BluetoothPage() {
           <Card className="lg:col-span-5 p-6">
             <h3 className="text-base font-bold mb-4">Register BLE Tracker</h3>
             <form onSubmit={registerDevice} className="space-y-3.5">
+              {formError && (
+                <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label htmlFor="ble-name" className="block text-xs font-medium mb-1">Tracker Name *</label>
                 <input
@@ -151,8 +160,9 @@ export function BluetoothPage() {
                   className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm min-h-[42px]"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <label htmlFor="ble-simulated" className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
                 <input
+                  id="ble-simulated"
                   type="checkbox"
                   checked={simulated}
                   onChange={(e) => setSimulated(e.target.checked)}

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.database import get_supabase_admin
+from app.core.privacy import scrub_public_text
 from app.core.security import AuthenticatedUser, get_current_user, require_roles, write_audit_log
 from app.models.schemas import KioskCreate
 
@@ -23,6 +24,8 @@ def register_kiosk(
     payload: KioskCreate,
     user: AuthenticatedUser = Depends(require_roles(["institution_admin", "super_admin"])),
 ):
+    if user.role == "institution_admin" and payload.institution_id != user.primary_institution_id:
+        raise HTTPException(status_code=403, detail="Cannot register kiosk terminals outside your institution.")
     sb = get_supabase_admin()
     req = (
         sb.table("management_access_requests")
@@ -66,7 +69,16 @@ def kiosk_check_recovery_status(report_code: str):
         .data
     )
     if lost:
-        return {"type": "lost", **lost[0]}
+        row = lost[0]
+        return {
+            "type": "lost",
+            "report_code": row.get("report_code", ""),
+            "item_name": scrub_public_text(row.get("item_name", "")),
+            "category": row.get("category", ""),
+            "status": row.get("status", ""),
+            "lost_date": row.get("lost_date"),
+            "location_name": scrub_public_text(row.get("location_name", "")),
+        }
     found = (
         sb.table("found_items")
         .select("found_code, item_name, category, status, found_date, location_name, handover_preference")
@@ -76,5 +88,15 @@ def kiosk_check_recovery_status(report_code: str):
         .data
     )
     if found:
-        return {"type": "found", **found[0]}
+        row = found[0]
+        return {
+            "type": "found",
+            "found_code": row.get("found_code", ""),
+            "item_name": scrub_public_text(row.get("item_name", "")),
+            "category": row.get("category", ""),
+            "status": row.get("status", ""),
+            "found_date": row.get("found_date"),
+            "location_name": scrub_public_text(row.get("location_name", "")),
+            "handover_preference": row.get("handover_preference"),
+        }
     raise HTTPException(status_code=404, detail="No report found with that code.")

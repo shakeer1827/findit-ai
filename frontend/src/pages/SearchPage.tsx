@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { Camera, Eye, Filter, RotateCcw, Search, ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api'
+import { useReferenceData, useStartClaim } from '../lib/hooks'
 import { useToast } from '../lib/toast'
-import type { FoundItem, Institution, ItemCategory } from '../types'
+import type { FoundItem } from '../types'
 import { AppLayout } from '../components/AppLayout'
 import { ClaimConfirmationModal } from '../components/ClaimConfirmationModal'
 import { FoundItemDetailsModal, type PublicFoundItemView } from '../components/FoundItemDetailsModal'
@@ -17,16 +17,19 @@ type SearchRow = PublicFoundItemView & Partial<FoundItem> & {
 
 export function SearchPage() {
   const { showToast } = useToast()
-  const navigate = useNavigate()
-  const [categories, setCategories] = useState<ItemCategory[]>([])
-  const [institutions, setInstitutions] = useState<Institution[]>([])
+  const { categories, institutions } = useReferenceData()
+  const {
+    pendingClaim,
+    setPendingClaim,
+    creatingClaim,
+    cancelPendingClaim,
+    confirmStartClaim,
+  } = useStartClaim()
   const [results, setResults] = useState<SearchRow[]>([])
   const [totalAvailable, setTotalAvailable] = useState<number>(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedDetails, setSelectedDetails] = useState<PublicFoundItemView | null>(null)
-  const [pendingClaimItem, setPendingClaimItem] = useState<PublicFoundItemView | null>(null)
-  const [creatingClaim, setCreatingClaim] = useState(false)
 
   const initialFilters = {
     q: '',
@@ -71,29 +74,8 @@ export function SearchPage() {
   }
 
   useEffect(() => {
-    api.get<ItemCategory[]>('/api/categories').then((c) => {
-      if (Array.isArray(c)) setCategories(c)
-    }).catch(() => {})
-    api.get<Institution[]>('/api/institutions').then((i) => {
-      if (Array.isArray(i)) setInstitutions(i)
-    }).catch(() => {})
     runSearch()
   }, [])
-
-  const confirmStartClaim = async () => {
-    if (!pendingClaimItem) return
-    setCreatingClaim(true)
-    try {
-      const res = await api.post<{ claim: { id: string } }>('/api/verification/claims', { found_item_id: pendingClaimItem.id })
-      showToast('Verification session created', 'success')
-      setPendingClaimItem(null)
-      navigate(`/verification?claim=${res.claim.id}`)
-    } catch (err: unknown) {
-      showToast((err as Error).message || 'Could not start claim', 'error')
-    } finally {
-      setCreatingClaim(false)
-    }
-  }
 
   const clearFilters = () => {
     setFilters(initialFilters)
@@ -321,7 +303,12 @@ export function SearchPage() {
                     <Eye className="h-3.5 w-3.5" /> Details
                   </Button>
                   {r.status !== 'successfully_recovered' && r.status !== 'closed' ? (
-                    <Button size="sm" variant="outline" className="flex-1" onClick={() => setPendingClaimItem(r)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setPendingClaim({ foundItemId: r.id, itemName: r.item_name, itemCode: r.found_code })}
+                    >
                       <ShieldCheck className="h-3.5 w-3.5" /> Claim &amp; Verify
                     </Button>
                   ) : (
@@ -341,17 +328,17 @@ export function SearchPage() {
         onClose={() => setSelectedDetails(null)}
         onStartClaim={(item) => {
           setSelectedDetails(null)
-          setPendingClaimItem(item)
+          setPendingClaim({ foundItemId: item.id, itemName: item.item_name, itemCode: item.found_code })
         }}
       />
 
       <ClaimConfirmationModal
-        open={Boolean(pendingClaimItem)}
-        itemName={pendingClaimItem?.item_name || ''}
-        itemCode={pendingClaimItem?.found_code}
+        open={Boolean(pendingClaim)}
+        itemName={pendingClaim?.itemName || ''}
+        itemCode={pendingClaim?.itemCode}
         loading={creatingClaim}
         onConfirm={confirmStartClaim}
-        onCancel={() => !creatingClaim && setPendingClaimItem(null)}
+        onCancel={cancelPendingClaim}
       />
     </AppLayout>
   )

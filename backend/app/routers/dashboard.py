@@ -42,7 +42,7 @@ def get_user_dashboard_summary(user: AuthenticatedUser = Depends(get_current_use
         )
         f_rec = pool.submit(
             lambda: sb.table("recovery_records")
-            .select("id, status, confirmation_code, collection_location, recovered_at, created_at")
+            .select("id, owner_id, status, confirmation_code, collection_location, recovered_at, created_at")
             .or_(f"owner_id.eq.{user.id},finder_id.eq.{user.id}")
             .order("created_at", desc=True)
             .execute()

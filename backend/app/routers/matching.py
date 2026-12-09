@@ -12,6 +12,7 @@ from app.agents.image_agent import (
 )
 from app.agents.location_agent import haversine_km
 from app.core.database import get_supabase_admin
+from app.core.media import attach_signed_images
 from app.core.privacy import normalize_match_explanation, serialize_found_item, serialize_lost_item
 from app.core.security import AuthenticatedUser, get_current_user, require_roles, write_audit_log
 from app.models.schemas import BadMatchReportRequest, MatchRunRequest, MatchingWeightsUpdate
@@ -19,34 +20,7 @@ from app.models.schemas import BadMatchReportRequest, MatchRunRequest, MatchingW
 router = APIRouter(prefix="/api/matching", tags=["AI Matching & Multi-Agent Engine"])
 
 
-def _attach_found_images(sb, rows: list) -> list:
-    if not rows:
-        return rows
-    ids = [r["id"] for r in rows]
-    imgs = (
-        sb.table("item_images")
-        .select("id, item_id, storage_path")
-        .eq("item_type", "found")
-        .in_("item_id", ids)
-        .execute()
-        .data
-        or []
-    )
-    def _sign(img: dict) -> tuple[dict, str]:
-        try:
-            signed = sb.storage.from_("item-images").create_signed_url(img["storage_path"], 3600)
-            return img, (signed.get("signedURL") or signed.get("signedUrl") or "")
-        except Exception:
-            return img, ""
-
-    by_id: dict = {}
-    if imgs:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for img, url in pool.map(_sign, imgs):
-                by_id.setdefault(img["item_id"], []).append({"id": img["id"], "url": url})
-    for r in rows:
-        r["images"] = by_id.get(r["id"], [])
-    return rows
+# Signed URL attachment moved to app.core.media.attach_signed_images
 
 
 @router.post("/run")
@@ -150,7 +124,7 @@ def list_potential_matches(
         .data
         or []
     )
-    _attach_found_images(sb, found_rows)
+    attach_signed_images(sb, "found", found_rows, include_metadata=False)
 
     approved_claims = (
         sb.table("ownership_claims")
@@ -254,7 +228,7 @@ def list_found_items_by_lost_location(
         .limit(120)
     )
     all_found = fq.execute().data or []
-    _attach_found_images(sb, all_found)
+    attach_signed_images(sb, "found", all_found, include_metadata=False)
 
     # Fetch institution names
     inst_rows = sb.table("institutions").select("id, name, city").execute().data or []

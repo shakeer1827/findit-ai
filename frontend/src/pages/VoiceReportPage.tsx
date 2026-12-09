@@ -212,8 +212,9 @@ export function VoiceReportPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-1">Spoken Transcript (Editable)</label>
+            <label htmlFor="voice-transcript" className="block text-sm font-medium mb-1">Spoken Transcript (Editable)</label>
             <textarea
+              id="voice-transcript"
               rows={3}
               value={transcript}
               onChange={(e) => setTranscript(e.target.value)}

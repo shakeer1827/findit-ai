@@ -98,28 +98,40 @@ export function SmartKioskConfigPage() {
           <Card className="p-6 space-y-4">
             <h3 className="text-base font-bold">Request Kiosk Terminal Authorization</h3>
             <form onSubmit={submitKioskRequest} className="space-y-3">
-              <select
-                value={instId}
-                onChange={(e) => setInstId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
-              >
-                {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </select>
-              <input
-                required
-                value={resourceName}
-                onChange={(e) => setResourceName(e.target.value)}
-                placeholder="Kiosk Terminal Name (e.g., Main Gate Kiosk 01)"
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm"
-              />
-              <input
-                required
-                value={locationDesc}
-                onChange={(e) => setLocationDesc(e.target.value)}
-                placeholder="Building / Entrance Location"
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm"
-              />
-              <Button type="submit">Submit Kiosk Authorization Request</Button>
+              <div>
+                <label htmlFor="kiosk-inst" className="block text-xs font-medium mb-1">Institution *</label>
+                <select
+                  id="kiosk-inst"
+                  value={instId}
+                  onChange={(e) => setInstId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm min-h-[42px]"
+                >
+                  {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="kiosk-name" className="block text-xs font-medium mb-1">Kiosk Terminal Name *</label>
+                <input
+                  id="kiosk-name"
+                  required
+                  value={resourceName}
+                  onChange={(e) => setResourceName(e.target.value)}
+                  placeholder="Kiosk Terminal Name (e.g., Main Gate Kiosk 01)"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm min-h-[42px]"
+                />
+              </div>
+              <div>
+                <label htmlFor="kiosk-loc" className="block text-xs font-medium mb-1">Building / Entrance Location *</label>
+                <input
+                  id="kiosk-loc"
+                  required
+                  value={locationDesc}
+                  onChange={(e) => setLocationDesc(e.target.value)}
+                  placeholder="Building / Entrance Location"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm min-h-[42px]"
+                />
+              </div>
+              <Button type="submit" className="min-h-[42px]">Submit Kiosk Authorization Request</Button>
             </form>
           </Card>
 
@@ -140,7 +152,15 @@ export function SmartKioskConfigPage() {
                   {isAdmin && r.status === 'pending' && (
                     <Button
                       size="sm"
-                      onClick={() => api.post(`/api/access-requests/${r.id}/review`, { status: 'approved', review_notes: 'Approved' }).then(load)}
+                      onClick={() =>
+                        api
+                          .post(`/api/access-requests/${r.id}/review`, { status: 'approved', review_notes: 'Approved' })
+                          .then(() => {
+                            showToast('Kiosk request approved', 'success')
+                            load()
+                          })
+                          .catch((err: unknown) => showToast((err as Error).message || 'Approval failed', 'error'))
+                      }
                     >
                       Approve
                     </Button>
@@ -267,9 +287,12 @@ export function KioskModePage() {
 
         {/* Public Non-Sensitive Recovery Status Check */}
         <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
-          <p className="text-sm font-bold">Check Recovery Status by Report Code</p>
+          <label htmlFor="kiosk-status-code" className="block text-sm font-bold">
+            Check Recovery Status by Report Code
+          </label>
           <form onSubmit={checkStatus} className="flex flex-col sm:flex-row gap-3">
             <input
+              id="kiosk-status-code"
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="Enter code (e.g., LST-A1B2C3 or FND-D4E5F6)"
@@ -277,9 +300,9 @@ export function KioskModePage() {
             />
             <Button type="submit" size="lg">Check Status</Button>
           </form>
-          {statusErr && <p className="text-xs text-rose-400">{statusErr}</p>}
+          {statusErr && <p role="alert" className="text-xs text-rose-400">{statusErr}</p>}
           {statusResult && (
-            <div className="rounded-xl bg-slate-800 p-4 flex items-center justify-between">
+            <div role="status" className="rounded-xl bg-slate-800 p-4 flex items-center justify-between gap-2">
               <div>
                 <p className="font-bold">{statusResult.item_name}</p>
                 <p className="text-xs text-slate-300">{statusResult.location_name}</p>

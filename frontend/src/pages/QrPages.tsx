@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
 import type { Institution } from '../types'
 import { AppLayout } from '../components/AppLayout'
-import { Button, Card, EmptyState } from '../components/ui'
+import { Button, Card, EmptyState, ErrorRetryCard, SkeletonCard } from '../components/ui'
 
 interface QrItem {
   id: string
@@ -26,6 +26,9 @@ export function QrRegistrationPage() {
   const { showToast } = useToast()
   const [items, setItems] = useState<QrItem[]>([])
   const [institutions, setInstitutions] = useState<Institution[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     item_name: '',
@@ -38,7 +41,13 @@ export function QrRegistrationPage() {
   })
 
   const load = () => {
-    api.get<QrItem[]>('/api/qr/my').then(setItems).catch(() => {})
+    setLoading(true)
+    setLoadError('')
+    api
+      .get<QrItem[]>('/api/qr/my')
+      .then((rows) => setItems(Array.isArray(rows) ? rows : []))
+      .catch((err: unknown) => setLoadError((err as Error).message || 'Could not load your QR tags.'))
+      .finally(() => setLoading(false))
   }
 
   useEffect(() => {
@@ -53,6 +62,7 @@ export function QrRegistrationPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError('')
     setSaving(true)
     try {
       await api.post('/api/qr/register', form)
@@ -60,7 +70,9 @@ export function QrRegistrationPage() {
       setForm({ ...form, item_name: '', brand: '', colour: '', description: '' })
       load()
     } catch (err: unknown) {
-      showToast((err as Error).message || 'Could not generate QR tag', 'error')
+      const msg = (err as Error).message || 'Could not generate QR tag'
+      setFormError(msg)
+      showToast(msg, 'error')
     } finally {
       setSaving(false)
     }
@@ -82,50 +94,82 @@ export function QrRegistrationPage() {
         <Card className="lg:col-span-5 p-6">
           <h3 className="text-base font-bold mb-4">Register New QR Tag</h3>
           <form onSubmit={handleRegister} className="space-y-3.5">
-            <input
-              required
-              value={form.item_name}
-              onChange={(e) => setForm({ ...form, item_name: e.target.value })}
-              placeholder="Item Name (e.g., Dell Laptop / Backpack)"
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-3">
+            {formError && (
+              <div role="alert" className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                {formError}
+              </div>
+            )}
+            <div>
+              <label htmlFor="qr-item-name" className="block text-xs font-medium mb-1">Item Name *</label>
               <input
+                id="qr-item-name"
                 required
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                placeholder="Category"
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+                value={form.item_name}
+                onChange={(e) => setForm({ ...form, item_name: e.target.value })}
+                placeholder="Item Name (e.g., Dell Laptop / Backpack)"
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm min-h-[42px]"
               />
-              <input
-                value={form.colour}
-                onChange={(e) => setForm({ ...form, colour: e.target.value })}
-                placeholder="Colour"
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="qr-category" className="block text-xs font-medium mb-1">Category *</label>
+                <input
+                  id="qr-category"
+                  required
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  placeholder="Category"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm min-h-[42px]"
+                />
+              </div>
+              <div>
+                <label htmlFor="qr-colour" className="block text-xs font-medium mb-1">Colour</label>
+                <input
+                  id="qr-colour"
+                  value={form.colour}
+                  onChange={(e) => setForm({ ...form, colour: e.target.value })}
+                  placeholder="Colour"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm min-h-[42px]"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="qr-inst" className="block text-xs font-medium mb-1">Institution *</label>
+              <select
+                id="qr-inst"
+                required
+                value={form.institution_id}
+                onChange={(e) => setForm({ ...form, institution_id: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm min-h-[42px]"
+              >
+                {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="qr-instructions" className="block text-xs font-medium mb-1">Safe Recovery Instructions</label>
+              <textarea
+                id="qr-instructions"
+                rows={2}
+                value={form.recovery_instructions}
+                onChange={(e) => setForm({ ...form, recovery_instructions: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
               />
             </div>
-            <select
-              required
-              value={form.institution_id}
-              onChange={(e) => setForm({ ...form, institution_id: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
-            >
-              {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </select>
-            <textarea
-              rows={2}
-              value={form.recovery_instructions}
-              onChange={(e) => setForm({ ...form, recovery_instructions: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
-            />
-            <Button type="submit" loading={saving} className="w-full">
+            <Button type="submit" loading={saving} className="w-full min-h-[44px]">
               <QrCode className="h-4 w-4" /> Generate Secure QR Code
             </Button>
           </form>
         </Card>
 
         <div className="lg:col-span-7 space-y-4">
-          {items.length === 0 ? (
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+          ) : loadError ? (
+            <ErrorRetryCard message={loadError} onRetry={load} />
+          ) : items.length === 0 ? (
             <EmptyState
               icon={QrCode}
               title="No QR tags created yet"
@@ -373,21 +417,29 @@ export function QrScannerPage() {
               </div>
             ) : (
               <form onSubmit={handleReportFound} className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <input
-                  required
-                  value={foundLocation}
-                  onChange={(e) => setFoundLocation(e.target.value)}
-                  placeholder="Where did you find this item? (e.g., Library Desk)"
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm"
-                />
-                <textarea
-                  rows={2}
-                  value={finderNote}
-                  onChange={(e) => setFinderNote(e.target.value)}
-                  placeholder="Optional note for the owner (where you left it for collection)"
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm"
-                />
-                <Button type="submit" loading={loading}>
+                <div>
+                  <label htmlFor="qr-found-loc" className="block text-xs font-medium mb-1">Found Location *</label>
+                  <input
+                    id="qr-found-loc"
+                    required
+                    value={foundLocation}
+                    onChange={(e) => setFoundLocation(e.target.value)}
+                    placeholder="Where did you find this item? (e.g., Library Desk)"
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm min-h-[42px]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="qr-finder-note" className="block text-xs font-medium mb-1">Optional Handoff Note (no phone or email)</label>
+                  <textarea
+                    id="qr-finder-note"
+                    rows={2}
+                    value={finderNote}
+                    onChange={(e) => setFinderNote(e.target.value)}
+                    placeholder="Optional note for the owner (where you left it for collection)"
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <Button type="submit" loading={loading} className="min-h-[42px]">
                   Report as Found &amp; Notify Owner Securely
                 </Button>
               </form>

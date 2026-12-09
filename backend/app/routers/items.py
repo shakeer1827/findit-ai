@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 import secrets
 import uuid
 from typing import Optional
@@ -8,6 +7,7 @@ from app.agents.graph import execute_matching_pipeline
 from app.agents.image_agent import extract_gemini_vision_labels, generate_image_embedding
 from app.core.config import get_settings
 from app.core.database import get_supabase_admin
+from app.core.media import attach_signed_images
 from app.core.privacy import scrub_public_text, serialize_found_item, serialize_lost_item
 from app.core.security import AuthenticatedUser, get_current_user, write_audit_log
 from app.models.schemas import FoundItemCreate, FoundItemUpdate, LostItemCreate, LostItemUpdate
@@ -106,35 +106,6 @@ def find_duplicate_candidates(
     return warnings[:5]
 
 
-def _attach_signed_images(sb, item_type: str, rows: list) -> list:
-    if not rows:
-        return rows
-    ids = [r["id"] for r in rows]
-    imgs = (
-        sb.table("item_images")
-        .select("id, item_id, storage_path, dominant_colors, embedding_model, is_primary")
-        .eq("item_type", item_type)
-        .in_("item_id", ids)
-        .execute()
-    )
-    img_list = imgs.data or []
-    def _sign(img: dict) -> tuple[dict, str]:
-        try:
-            signed = sb.storage.from_("item-images").create_signed_url(img["storage_path"], 3600)
-            return img, (signed.get("signedURL") or signed.get("signedUrl") or "")
-        except Exception:
-            return img, ""
-
-    by_item: dict = {}
-    if img_list:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for img, url in pool.map(_sign, img_list):
-                by_item.setdefault(img["item_id"], []).append({**img, "url": url})
-    for row in rows:
-        row["images"] = by_item.get(row["id"], [])
-    return rows
-
-
 def _get_verified_found_ids(sb, user_id: str, found_ids: list[str]) -> set[str]:
     if not found_ids:
         return set()
@@ -159,7 +130,7 @@ def _get_institutions_map(sb) -> dict:
 def _serialize_found_rows_for_user(sb, user: AuthenticatedUser, rows: list) -> list:
     if not rows:
         return []
-    rows = _attach_signed_images(sb, "found", rows)
+    rows = attach_signed_images(sb, "found", rows)
     inst_map = _get_institutions_map(sb)
     verified_ids = _get_verified_found_ids(sb, user.id, [r["id"] for r in rows])
     out = []
@@ -223,7 +194,7 @@ def list_lost_items(
             or r["institution_id"] == user.primary_institution_id
             or r.get("cross_institution_searchable", True)
         ]
-    rows = _attach_signed_images(sb, "lost", rows)
+    rows = attach_signed_images(sb, "lost", rows)
     return [
         serialize_lost_item(
             r,
@@ -583,16 +554,19 @@ async def upload_item_image(
     res = sb.table("item_images").insert(img_record).execute()
 
     # Re-run AI matching pipeline now that an image & embedding exist
+    matching_warnings: list[str] = []
     try:
         matching_res = execute_matching_pipeline(item_type, item_id, "image_uploaded")
-    except Exception:
+    except Exception as exc:
         matching_res = {}
+        matching_warnings.append(f"Matching pipeline deferred after upload: {exc}")
 
     return {
         "image": res.data[0] if res.data else img_record,
         "dominant_colors": dominant_colors,
         "embedding_model": model_name,
         "matching": matching_res,
+        "matching_warnings": matching_warnings,
     }
 
 
@@ -682,7 +656,7 @@ def smart_search(
         l_rows = sb.table("lost_items").select(l_cols).order("created_at", desc=desc_order).limit(120).execute().data or []
         l_filtered, l_acc = _filter_rows(l_rows, "lost")
         total_accessible += l_acc
-        l_with_imgs = _attach_signed_images(sb, "lost", l_filtered)
+        l_with_imgs = attach_signed_images(sb, "lost", l_filtered)
         results.extend(
             [
                 serialize_lost_item(

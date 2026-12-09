@@ -43,6 +43,17 @@ def admin_overview(
         res = q.execute()
         return res.count if res.count is not None else len(res.data or [])
 
+    audit_q = sb.table("audit_logs").select("*").order("created_at", desc=True).limit(15)
+    if target_inst:
+        audit_q = audit_q.eq("institution_id", target_inst)
+
+    agent_logs = sb.table("agent_execution_logs").select("*").order("created_at", desc=True).limit(30).execute().data or []
+    if target_inst:
+        inst_lost = {r["id"] for r in (sb.table("lost_items").select("id").eq("institution_id", target_inst).execute().data or [])}
+        inst_found = {r["id"] for r in (sb.table("found_items").select("id").eq("institution_id", target_inst).execute().data or [])}
+        inst_item_ids = inst_lost | inst_found
+        agent_logs = [log for log in agent_logs if log.get("item_id") in inst_item_ids]
+
     return {
         "scope_institution_id": target_inst,
         "metrics": {
@@ -55,12 +66,8 @@ def admin_overview(
             "successful_recoveries": _count("recovery_records", "institution_id", "successfully_recovered"),
             "pending_access_requests": _count("management_access_requests", "institution_id", "pending"),
         },
-        "recent_audit_logs": (
-            sb.table("audit_logs").select("*").order("created_at", desc=True).limit(15).execute().data or []
-        ),
-        "recent_agent_logs": (
-            sb.table("agent_execution_logs").select("*").order("created_at", desc=True).limit(15).execute().data or []
-        ),
+        "recent_audit_logs": audit_q.execute().data or [],
+        "recent_agent_logs": agent_logs[:15],
     }
 
 

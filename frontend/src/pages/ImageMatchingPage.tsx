@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Camera, Eye, ShieldCheck, Sparkles } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { useStartClaim } from '../lib/hooks'
 import { useToast } from '../lib/toast'
 import type { FoundItem } from '../types'
 import { AppLayout } from '../components/AppLayout'
@@ -31,15 +31,19 @@ interface ImageCompareResponse {
 export function ImageMatchingPage() {
   const { capabilities } = useAuth()
   const { showToast } = useToast()
-  const navigate = useNavigate()
+  const {
+    pendingClaim,
+    setPendingClaim,
+    creatingClaim,
+    cancelPendingClaim,
+    confirmStartClaim,
+  } = useStartClaim()
   const [file, setFile] = useState<File | null>(null)
   const [targetPool, setTargetPool] = useState<'found' | 'lost'>('found')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ImageCompareResponse | null>(null)
   const [selectedDetails, setSelectedDetails] = useState<PublicFoundItemView | null>(null)
-  const [pendingClaimItem, setPendingClaimItem] = useState<PublicFoundItemView | null>(null)
-  const [creatingClaim, setCreatingClaim] = useState(false)
 
   const handleCompare = async (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -62,23 +66,6 @@ export function ImageMatchingPage() {
       showToast(msg, 'error')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const confirmStartClaim = async () => {
-    if (!pendingClaimItem) return
-    setCreatingClaim(true)
-    try {
-      const res = await api.post<{ claim: { id: string } }>('/api/verification/claims', {
-        found_item_id: pendingClaimItem.id,
-      })
-      showToast('Ownership verification session started', 'success')
-      setPendingClaimItem(null)
-      navigate(`/verification?claim=${res.claim.id}`)
-    } catch (err: unknown) {
-      showToast((err as Error).message || 'Could not start claim', 'error')
-    } finally {
-      setCreatingClaim(false)
     }
   }
 
@@ -218,7 +205,12 @@ export function ImageMatchingPage() {
                           <Eye className="h-3.5 w-3.5" /> Details
                         </Button>
                         {m.item.status !== 'successfully_recovered' && m.item.status !== 'closed' && (
-                          <Button size="sm" variant="outline" className="flex-1" onClick={() => setPendingClaimItem(m.item)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={() => setPendingClaim({ foundItemId: m.item.id, itemName: m.item.item_name, itemCode: m.item.found_code })}
+                          >
                             <ShieldCheck className="h-3.5 w-3.5" /> Claim
                           </Button>
                         )}
@@ -237,17 +229,17 @@ export function ImageMatchingPage() {
         onClose={() => setSelectedDetails(null)}
         onStartClaim={(item) => {
           setSelectedDetails(null)
-          setPendingClaimItem(item)
+          setPendingClaim({ foundItemId: item.id, itemName: item.item_name, itemCode: item.found_code })
         }}
       />
 
       <ClaimConfirmationModal
-        open={Boolean(pendingClaimItem)}
-        itemName={pendingClaimItem?.item_name || ''}
-        itemCode={pendingClaimItem?.found_code}
+        open={Boolean(pendingClaim)}
+        itemName={pendingClaim?.itemName || ''}
+        itemCode={pendingClaim?.itemCode}
         loading={creatingClaim}
         onConfirm={confirmStartClaim}
-        onCancel={() => !creatingClaim && setPendingClaimItem(null)}
+        onCancel={cancelPendingClaim}
       />
     </AppLayout>
   )

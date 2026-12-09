@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.core.database import get_supabase_admin
+from app.core.privacy import scrub_public_text
 from app.core.security import AuthenticatedUser, require_roles, write_audit_log
 from app.models.schemas import CCTVCameraCreate
 from app.services.cctv_service import analyze_frame_for_unattended_items, get_cctv_capabilities
@@ -29,6 +30,8 @@ def register_camera(
     payload: CCTVCameraCreate,
     user: AuthenticatedUser = Depends(require_roles(["institution_admin", "super_admin"])),
 ):
+    if user.role == "institution_admin" and payload.institution_id != user.primary_institution_id:
+        raise HTTPException(status_code=403, detail="Cannot register cameras for another institution.")
     sb = get_supabase_admin()
     # Verify approved management access request exists for this CCTV resource
     req = (
@@ -71,6 +74,8 @@ async def analyze_cctv_frame(
     if not cam_res.data:
         raise HTTPException(status_code=404, detail="Camera not found.")
     cam = cam_res.data[0]
+    if user.role == "institution_admin" and cam.get("institution_id") != user.primary_institution_id:
+        raise HTTPException(status_code=403, detail="Cannot access cameras outside your institution.")
     if not cam.get("is_authorized"):
         raise HTTPException(status_code=403, detail="Camera does not have institutional management authorization.")
 
@@ -120,8 +125,11 @@ def convert_detection_to_found(
     if not ev_res.data:
         raise HTTPException(status_code=404, detail="Detection event not found.")
     ev = ev_res.data[0]
+    if user.role == "institution_admin" and ev.get("institution_id") != user.primary_institution_id:
+        raise HTTPException(status_code=403, detail="Cannot convert detections outside your institution.")
     cam = sb.table("cctv_cameras").select("camera_name, location_name, latitude, longitude").eq("id", ev["camera_id"]).limit(1).execute().data[0]
 
+    safe_loc = scrub_public_text(cam["location_name"])
     found = sb.table("found_items").insert(
         {
             "found_code": f"FND-{secrets.token_hex(3).upper()}",
@@ -129,14 +137,23 @@ def convert_detection_to_found(
             "institution_id": ev["institution_id"],
             "item_name": f"Unattended {ev['detected_category'].title()}",
             "category": "Other personal belongings",
-            "description": f"Converted from authorized CCTV detection at {cam['camera_name']} ({cam['location_name']}). Demo sample: {ev['is_demo_sample']}.",
+            "description": f"Converted from authorized CCTV detection at {cam['camera_name']} ({safe_loc}). Demo sample: {ev['is_demo_sample']}.",
             "found_date": date.today().isoformat(),
-            "location_name": cam["location_name"],
+            "location_name": safe_loc,
             "latitude": cam.get("latitude"),
             "longitude": cam.get("longitude"),
             "handover_preference": "authorized_staff",
+            "custody_location": f"{cam['camera_name']} Security Desk",
+            "ai_extracted_attributes": {
+                "custody": {
+                    "custody_holder_type": "institution_office",
+                    "custody_holder_name": "Campus Security Desk",
+                    "custody_location": f"{cam['camera_name']} Security Desk",
+                    "custody_contact": "",
+                }
+            },
             "reported_via": "cctv",
-            "status": "reported_found",
+            "status": "searching_for_match",
         }
     ).execute().data[0]
 

@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
 import { AlertTriangle, ShieldCheck, X } from 'lucide-react'
+import { useEscapeKey } from '../lib/hooks'
 import { Button, Card } from './ui'
 
 export function ClaimConfirmationModal({
@@ -17,14 +17,7 @@ export function ClaimConfirmationModal({
   onConfirm: () => void
   onCancel: () => void
 }) {
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !loading) onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, loading, onCancel])
+  useEscapeKey(open && !loading, onCancel)
 
   if (!open) return null
 

@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
 import { Building2, Calendar, MapPin, ShieldCheck, Tag, X } from 'lucide-react'
+import { useEscapeKey } from '../lib/hooks'
 import type { FoundItem } from '../types'
 import { CustodyLocationCard } from './CustodyLocationCard'
 import { Button, Card, StatusBadge } from './ui'
@@ -21,14 +21,7 @@ export function FoundItemDetailsModal({
   onClose: () => void
   onStartClaim?: (item: PublicFoundItemView) => void
 }) {
-  useEffect(() => {
-    if (!item) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [item, onClose])
+  useEscapeKey(Boolean(item), onClose)
 
   if (!item) return null
 

@@ -30,7 +30,7 @@ interface DashboardSummary {
   recent_lost: LostItem[]
   recent_found: FoundItem[]
   pending_verification: Array<{ id: string; status: string; verification_score: number; created_at: string }>
-  recoveries: Array<{ id: string; status: string; confirmation_code: string; collection_location: string }>
+  recoveries: Array<{ id: string; owner_id?: string; status: string; confirmation_code: string; collection_location: string }>
 }
 
 export function DashboardPage() {
@@ -58,6 +58,9 @@ export function DashboardPage() {
   const myFound = data?.my_found_reports || []
   const potentialMatches = data?.potential_matches || []
   const notifications = data?.notifications || []
+  const readyOwnerPickups = (data?.recoveries || []).filter(
+    (r) => (!r.owner_id || r.owner_id === profile?.id) && (r.status === 'ready_for_collection' || r.status === 'collection_scheduled'),
+  )
 
   return (
     <AppLayout
@@ -100,6 +103,23 @@ export function DashboardPage() {
         </Card>
 
         {error && <ErrorRetryCard message={error} onRetry={load} />}
+
+        {!loading && !error && readyOwnerPickups.length > 0 && (
+          <Card className="border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                {readyOwnerPickups.length} Item{readyOwnerPickups.length === 1 ? '' : 's'} Ready for Pickup
+              </p>
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                View your private collection code and safe pickup instructions, then tap <strong>Mark as Recovered</strong> once collected.
+              </p>
+            </div>
+            <Link to="/recovery" className="shrink-0">
+              <Button size="sm" variant="mint">Open Recovery &amp; Mark Recovered</Button>
+            </Link>
+          </Card>
+        )}
 
         {/* Real Database Statistics */}
         {loading ? (

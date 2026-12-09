@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { Eye, MapPin, ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api'
+import { useStartClaim } from '../lib/hooks'
 import { useToast } from '../lib/toast'
 import type { FoundItem } from '../types'
 import { AppLayout } from '../components/AppLayout'
@@ -26,7 +26,13 @@ function escapeHtml(raw: string): string {
 
 export function MapPage() {
   const { showToast } = useToast()
-  const navigate = useNavigate()
+  const {
+    pendingClaim,
+    setPendingClaim,
+    creatingClaim,
+    cancelPendingClaim,
+    confirmStartClaim,
+  } = useStartClaim()
   const mapEl = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const [items, setItems] = useState<MapItem[]>([])
@@ -34,8 +40,6 @@ export function MapPage() {
   const [error, setError] = useState<string | null>(null)
   const [filterType, setFilterType] = useState<'all' | 'lost' | 'found'>('all')
   const [selectedDetails, setSelectedDetails] = useState<PublicFoundItemView | null>(null)
-  const [pendingClaimItem, setPendingClaimItem] = useState<PublicFoundItemView | null>(null)
-  const [creatingClaim, setCreatingClaim] = useState(false)
 
   const loadMapItems = async () => {
     setLoading(true)
@@ -98,23 +102,6 @@ export function MapPage() {
       mapRef.current = null
     }
   }, [items, filterType, loading, error])
-
-  const confirmStartClaim = async () => {
-    if (!pendingClaimItem) return
-    setCreatingClaim(true)
-    try {
-      const res = await api.post<{ claim: { id: string } }>('/api/verification/claims', {
-        found_item_id: pendingClaimItem.id,
-      })
-      showToast('Ownership verification session started', 'success')
-      setPendingClaimItem(null)
-      navigate(`/verification?claim=${res.claim.id}`)
-    } catch (err: unknown) {
-      showToast((err as Error).message || 'Could not start claim', 'error')
-    } finally {
-      setCreatingClaim(false)
-    }
-  }
 
   const pinnedItems = items.filter((i) => filterType === 'all' || i.item_type === filterType)
 
@@ -228,7 +215,12 @@ export function MapPage() {
                         <Eye className="h-3.5 w-3.5" /> Details
                       </Button>
                       {i.status !== 'successfully_recovered' && i.status !== 'closed' && (
-                        <Button size="sm" variant="outline" className="flex-1" onClick={() => setPendingClaimItem(i)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => setPendingClaim({ foundItemId: i.id, itemName: i.item_name, itemCode: i.found_code })}
+                        >
                           <ShieldCheck className="h-3.5 w-3.5" /> Claim
                         </Button>
                       )}
@@ -246,17 +238,17 @@ export function MapPage() {
         onClose={() => setSelectedDetails(null)}
         onStartClaim={(item) => {
           setSelectedDetails(null)
-          setPendingClaimItem(item)
+          setPendingClaim({ foundItemId: item.id, itemName: item.item_name, itemCode: item.found_code })
         }}
       />
 
       <ClaimConfirmationModal
-        open={Boolean(pendingClaimItem)}
-        itemName={pendingClaimItem?.item_name || ''}
-        itemCode={pendingClaimItem?.found_code}
+        open={Boolean(pendingClaim)}
+        itemName={pendingClaim?.itemName || ''}
+        itemCode={pendingClaim?.itemCode}
         loading={creatingClaim}
         onConfirm={confirmStartClaim}
-        onCancel={() => !creatingClaim && setPendingClaimItem(null)}
+        onCancel={cancelPendingClaim}
       />
     </AppLayout>
   )

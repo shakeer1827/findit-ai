@@ -1,10 +1,9 @@
-import re
 import secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.database import get_supabase_admin
-from app.core.privacy import redact_sensitive_text, serialize_found_item
+from app.core.privacy import contains_explicit_secret, redact_sensitive_text, serialize_found_item
 from app.core.security import AuthenticatedUser, get_current_user, require_roles, write_audit_log
 from app.models.schemas import (
     ClaimCreateRequest,
@@ -43,11 +42,6 @@ def _extract_custody_details(found_item: dict, sb) -> dict:
         "custody_latitude": custody.get("custody_latitude") or found_item.get("latitude"),
         "custody_longitude": custody.get("custody_longitude") or found_item.get("longitude"),
     }
-
-
-def redact_sensitive_contact_text(text: str) -> tuple[str, bool]:
-    """Strip emails, phone/card numbers, and PIN/password hints before persisting."""
-    return redact_sensitive_text(text)
 
 
 @router.get("/claims")
@@ -352,12 +346,8 @@ def cancel_unsubmitted_claim(claim_id: str, user: AuthenticatedUser = Depends(ge
 
 @router.post("/submit")
 def submit_verification_answers(payload: VerificationSubmitRequest, user: AuthenticatedUser = Depends(get_current_user)):
-    import re
     for ans in payload.answers:
-        txt = ans.answer.strip()
-        if re.search(r"\b(?:\d[ -]?){12,19}\b", txt) or re.search(
-            r"\b(?:pin|password|passcode|cvv)\b\s*[:=#-]?\s*(?:is\s+)?\d{3,}", txt, re.IGNORECASE
-        ):
+        if contains_explicit_secret(ans.answer.strip()):
             raise HTTPException(
                 status_code=400,
                 detail="Do not enter PINs, passwords, or full payment/government card numbers. Describe non-sensitive characteristics instead.",
@@ -616,8 +606,8 @@ def schedule_safe_handoff(
     if found_item.get("status") in ("successfully_recovered", "closed"):
         raise HTTPException(status_code=400, detail="Handoff scheduling is closed because this item is already recovered or closed.")
 
-    _, loc_has_pii = redact_sensitive_contact_text(payload.public_meetup_point)
-    safe_note, note_has_pii = redact_sensitive_contact_text(payload.coordination_note or "")
+    _, loc_has_pii = redact_sensitive_text(payload.public_meetup_point)
+    safe_note, note_has_pii = redact_sensitive_text(payload.coordination_note or "")
     if loc_has_pii or note_has_pii:
         raise HTTPException(
             status_code=400,
@@ -714,7 +704,7 @@ def post_claim_message(
     raw_text = payload.message.strip()
     if not raw_text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    safe_text, was_redacted = redact_sensitive_contact_text(raw_text)
+    safe_text, was_redacted = redact_sensitive_text(raw_text)
     now_iso = datetime.now(timezone.utc).isoformat()
 
     meta = {
