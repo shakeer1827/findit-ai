@@ -1,0 +1,21 @@
+# Environments & Secrets
+.env
+.env.local
+.env.copy*
+backend/.env
+backend/.env.copy*
+frontend/.env
+frontend/.env.copy*
+
+# Dependencies & Build Artifacts
+node_modules/
+frontend/dist/
+backend/.venv/
+backend/__pycache__/
+backend/**/__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+
+.vercel
+.env*

@@ -1,0 +1,76 @@
+@import "leaflet/dist/leaflet.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  body {
+    @apply font-sans bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-150;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pinPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes networkDash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.panel-enter {
+  animation: panelEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pin-pulse-ring {
+  animation: pinPulse 2.4s ease-out infinite;
+}
+
+.network-line-flow {
+  stroke-dasharray: 6 8;
+  animation: networkDash 2.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter,
+  .pin-pulse-ring,
+  .network-line-flow,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.leaflet-container {
+  z-index: 10;
+  border-radius: 0.875rem;
+}

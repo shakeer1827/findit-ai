@@ -1,0 +1,7 @@
+# Optional Local Deep Learning Models for Image Embeddings, Speech-to-Text, and CCTV Detection
+# Install in backend/.venv when your environment supports PyTorch wheels for your Python version:
+#   python -m pip install -r requirements-ml.txt
+open-clip-torch>=2.26.1
+torch>=2.5.0
+faster-whisper>=1.0.3
+ultralytics>=8.3.0
